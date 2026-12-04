@@ -22,6 +22,7 @@ class SmtpingTest < Minitest::Test
     assert_equal "safe", band({ "status" => "valid", "band" => "other" })
     assert_equal "avoid", band({ "status" => "no_reply" })
     assert_equal "judgement", band({ "status" => "risky_legacy" })
+    assert_equal "safe", band({ "status" => "valid_catchall" })
   end
 
   def test_bulk
