@@ -15,7 +15,7 @@ module Smtping
   BULK_MAX = 100_000
   BATCH_MAX = 1_000
   CHECKS = %w[spamtrap disposable spambot complainer].freeze
-  SAFE = %w[valid alias].freeze
+  SAFE = %w[valid alias valid_catchall].freeze
   AVOID = %w[invalid spamtrap disposable blacklisted complainer spambot inbox_full no_reply].freeze
   BANDS = %w[safe avoid judgement].freeze
   EMAIL_RE = /\A[^@\s]+@[^@\s]+\.[^@\s]+\z/.freeze
