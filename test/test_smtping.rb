@@ -40,6 +40,53 @@ class SmtpingTest < Minitest::Test
     expected.each { |status, want| assert_equal want, Smtping.band(status) }
   end
 
+  # A client that records each call and answers with one body.
+  def recorder(body)
+    calls = []
+    c = Smtping::Client.new("sk_test")
+    c.define_singleton_method(:request) do |method, path, payload = nil|
+      calls << [method, path, payload]
+      body
+    end
+    [c, calls]
+  end
+
+  def test_verify_offline
+    row = { "email" => "jane@example.com", "domain" => "example.com", "status" => "reject",
+            "reasons" => %w[spamtrap disposable], "source" => "lists", "verifiedAt" => nil,
+            "creditsCharged" => 1, "remainingCredits" => 99 }
+    c, calls = recorder(row)
+    assert_equal row, c.verify_offline("  jane@example.com ")
+    assert_equal [[:post, "/verify/offline", { email: "jane@example.com" }]], calls
+    refute c.verify_offline("jane@example.com").key?("band")
+  end
+
+  def test_verify_offline_history
+    row = { "email" => "a@example.com", "domain" => "example.com", "status" => "valid", "reasons" => [],
+            "source" => "history", "verifiedAt" => "2026-11-30T10:00:00Z", "creditsCharged" => 1, "remainingCredits" => 5 }
+    assert_equal row, recorder(row)[0].verify_offline("a@example.com")
+  end
+
+  def test_check_catchall
+    row = { "domain" => "example.com", "check" => "catchall", "result" => "catchall", "matched" => true,
+            "source" => "smtp-probe", "checkedAt" => "2026-12-09T08:00:00Z", "creditsCharged" => 1, "remainingCredits" => 9 }
+    c, calls = recorder(row)
+    assert_equal row, c.check_catchall(" example.com ")
+    c.check_catchall("x@example.com")
+    assert_equal [[:post, "/checks/catchall", { domain: "example.com" }],
+                  [:post, "/checks/catchall", { email: "x@example.com" }]], calls
+    refute c.check_catchall("example.com").key?("band")
+  end
+
+  def test_new_methods_reject_empty_input
+    c, calls = recorder({})
+    assert_raises(Smtping::ValidationError) { c.verify_offline("  ") }
+    assert_raises(Smtping::ValidationError) { c.verify_offline(nil) }
+    assert_raises(Smtping::ValidationError) { c.check_catchall("") }
+    assert_raises(Smtping::ValidationError) { c.check_catchall(" ") }
+    assert_empty calls
+  end
+
   def test_errors
     assert_raises(Smtping::ValidationError) { client({}).verify(" ") }
     assert_raises(Smtping::ValidationError) { client({}).check("nope", "a@example.com") }

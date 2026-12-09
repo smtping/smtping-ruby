@@ -73,6 +73,28 @@ puts trap["matched"], trap["source"]
 batch = smtping.check_batch("disposable", emails)
 ```
 
+## Offline check
+
+Threat lists and earlier verdicts only, no SMTP call:
+
+```ruby
+r = smtping.verify_offline("jane@example.com")
+puts r["status"], r["reasons"].inspect, r["source"] # reject, ["spamtrap"], lists
+```
+
+`status` is `reject`, a verdict from an earlier full verification, or `unknown`. Credits: 1 for a reject or a history verdict, 0 for unknown (1 available credit is needed).
+
+## Catch-all check
+
+Pass a domain, or an email address (only its domain is checked):
+
+```ruby
+r = smtping.check_catchall("example.com") # or check_catchall("jane@example.com")
+puts r["result"], r["matched"], r["source"] # catchall, true, smtp-probe
+```
+
+`result` is `catchall`, `not_catchall` or `unknown`. Credits: 1 for a new answer, 0 when cached or unknown.
+
 ## Credits
 
 ```ruby
