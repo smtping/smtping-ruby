@@ -64,6 +64,24 @@ module Smtping
       { "email" => e, "check" => t }.merge(request(:post, "/checks/#{t}", { email: e }) || {})
     end
 
+    # Offline check of one address: threat lists and earlier verdicts, no SMTP call.
+    # 1 credit for a reject or a history verdict, 0 for unknown.
+    def verify_offline(email)
+      e = email.to_s.strip
+      raise ValidationError, "Email is required" if e.empty?
+
+      request(:post, "/verify/offline", { email: e })
+    end
+
+    # Is a domain catch-all? Pass a domain, or an email address (only its domain is checked).
+    # 1 credit for a new answer, 0 when cached or unknown.
+    def check_catchall(domain_or_email)
+      v = domain_or_email.to_s.strip
+      raise ValidationError, "Domain or email is required" if v.empty?
+
+      request(:post, "/checks/catchall", v.include?("@") ? { email: v } : { domain: v })
+    end
+
     # Look up to 1,000 addresses up in a threat list in one call.
     def check_batch(type, emails)
       t = Smtping.check_type!(type)
