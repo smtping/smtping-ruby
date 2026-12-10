@@ -128,6 +128,44 @@ class SmtpingTest < Minitest::Test
     assert_equal 300, got["summary"]["valid"]
   end
 
+  def test_cancel_bulk_job
+    body = { "jobId" => "j1", "status" => "Processing", "cancelled" => true, "message" => "Stopping." }
+    c, calls = recorder(body)
+    assert_equal body, c.cancel_bulk_job("j1")
+    assert_equal body, c.bulk.cancel("j1")
+    assert_equal [[:post, "/verify/bulk/j1/cancel", nil]] * 2, calls
+    assert_raises(Smtping::ValidationError) { c.cancel_bulk_job(" ") }
+    assert_equal 2, calls.size
+  end
+
+  def test_cancel_bulk_job_already_finished
+    c = Smtping::Client.new("sk_test", base_url: "https://api.test/api/v1", max_retries: 0)
+    seen = []
+    res = Struct.new(:code, :body) do
+      def [](_name)
+        nil
+      end
+    end
+    c.define_singleton_method(:perform) do |method, uri, payload|
+      seen << [method, uri.path, payload]
+      res.new("409", '{"code":"already_finished","error":"This job has already finished.","status":"Succeeded"}')
+    end
+    err = assert_raises(Smtping::Error) { c.cancel_bulk_job("j1") }
+    assert_equal [[:post, "/api/v1/verify/bulk/j1/cancel", nil]], seen
+    assert_equal 409, err.status
+    assert_equal "This job has already finished.", err.message
+    assert_equal "already_finished", JSON.parse(err.body)["code"]
+  end
+
+  def test_cancelled_field_defaults_to_false
+    c, = recorder({ "jobId" => "j1", "status" => "Succeeded" })
+    assert_equal false, c.bulk.get("j1")["cancelled"]
+    c, = recorder({ "jobId" => "j1", "status" => "Succeeded", "cancelled" => true })
+    assert_equal true, c.bulk.get("j1")["cancelled"]
+    c, = recorder({ "items" => [{ "jobId" => "a", "cancelled" => true }, { "jobId" => "b" }] })
+    assert_equal [true, false], c.list_bulk_jobs["items"].map { |x| x["cancelled"] }
+  end
+
   def test_errors
     assert_raises(Smtping::ValidationError) { client({}).verify(" ") }
     assert_raises(Smtping::ValidationError) { client({}).check("nope", "a@example.com") }

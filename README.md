@@ -79,6 +79,15 @@ puts s["progress"], s["summary"]["valid"] # counts so far while the job runs
 
 `status` is `running`, `queued` (includes Ready), `succeeded` or `failed`; leave it out to list every job. Jobs come newest first, from every source (dashboard, API, integrations). The page holds `page`, `pageSize`, `totalCount`, `totalPages` and `items`. A queued job has a `queuePosition` (1 = next to start). Items have no `summary`: call `bulk.get` for it.
 
+## Cancel a bulk job
+
+```ruby
+r = smtping.cancel_bulk_job(job_id) # or smtping.bulk.cancel(job_id)
+puts r["status"], r["cancelled"], r["message"]
+```
+
+What is spent stays spent. A job that never started closes at once with no charge. A running job delivers the addresses already checked (charged) and returns the rest as unknown (free). Calling it again gives the same answer. A job that has already finished raises `Smtping::Error` with `status` 409 (`"code":"already_finished"` in `body`). `bulk.get` and each item of `list_bulk_jobs` carry `cancelled` (false for a job that finished in full).
+
 ## Threat list checks
 
 ```ruby

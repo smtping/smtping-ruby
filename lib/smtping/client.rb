@@ -97,6 +97,11 @@ module Smtping
       @bulk.list(status: status, page: page, page_size: page_size)
     end
 
+    # Cancel a bulk job. Same as bulk.cancel.
+    def cancel_bulk_job(job_id)
+      @bulk.cancel(job_id)
+    end
+
     # Remaining credit balance.
     def credits
       request(:get, "/credits")

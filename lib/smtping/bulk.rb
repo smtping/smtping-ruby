@@ -21,12 +21,27 @@ module Smtping
     # Status of one job. Keys: "jobId", "status" (Queued, Ready, Processing, Succeeded, Failed), "progress" (0-100),
     # "processedEmails", "totalEmails", "remainingEmails", "queuePosition" (1 = next to start, only while Queued),
     # "source" (dashboard, api, mcp, n8n, ...), "fileName", "summary", "createdAt", "startedAt", "finishedAt",
-    # "errorMessage". While the job runs, "summary" holds the counts so far. "totalEmails", "remainingEmails",
-    # "queuePosition", "fileName", "startedAt" and "finishedAt" can be nil.
+    # "errorMessage", "cancelled". While the job runs, "summary" holds the counts so far. "totalEmails",
+    # "remainingEmails", "queuePosition", "fileName", "startedAt" and "finishedAt" can be nil. "cancelled" is true
+    # once a cancel took effect (false when the API leaves it out).
     def get(job_id)
       job = @client.request(:get, "/verify/bulk/#{escape(job_id)}") || {}
       job["jobId"] ||= job_id
-      job
+      with_cancelled(job)
+    end
+
+    # Cancel a job. What is spent stays spent. A job that never started closes at once with no charge. A running
+    # job stops at its next stop point: the addresses already checked are delivered (and charged), the rest come
+    # back as unknown (free). Calling it again returns the same answer.
+    # Returns { "jobId", "status", "cancelled", "message" }. A finished job raises Smtping::Error with status 409
+    # (body has "code": "already_finished").
+    def cancel(job_id)
+      id = job_id.to_s.strip
+      raise ValidationError, "Job id is required" if id.empty?
+
+      r = @client.request(:post, "/verify/bulk/#{escape(id)}/cancel") || {}
+      r["jobId"] ||= id
+      with_cancelled(r)
     end
 
     # List the account's jobs, newest first, from every source (dashboard, API, integrations).
@@ -39,7 +54,9 @@ module Smtping
       query["status"] = s unless s.empty?
       query["page"] = page.to_i
       query["pageSize"] = page_size.to_i
-      @client.request(:get, "/verify/bulk?#{URI.encode_www_form(query)}") || {}
+      page = @client.request(:get, "/verify/bulk?#{URI.encode_www_form(query)}") || {}
+      page["items"].each { |item| with_cancelled(item) } if page.is_a?(Hash) && page["items"].is_a?(Array)
+      page
     end
 
     def results(job_id)
@@ -78,6 +95,11 @@ module Smtping
     end
 
     private
+
+    def with_cancelled(job)
+      job["cancelled"] = false if job.is_a?(Hash) && !job.key?("cancelled")
+      job
+    end
 
     def escape(value)
       URI.encode_www_form_component(value.to_s)
