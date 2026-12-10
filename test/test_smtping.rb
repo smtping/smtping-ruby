@@ -87,6 +87,47 @@ class SmtpingTest < Minitest::Test
     assert_empty calls
   end
 
+  def test_list_bulk_jobs
+    item = { "jobId" => "j1", "status" => "Processing", "progress" => 40, "processedEmails" => 400, "totalEmails" => 1000,
+             "remainingEmails" => 600, "queuePosition" => nil, "source" => "mcp", "fileName" => nil,
+             "createdAt" => "2026-12-10T09:00:00Z", "startedAt" => "2026-12-10T09:00:05Z", "finishedAt" => nil,
+             "errorMessage" => nil }
+    page = { "page" => 2, "pageSize" => 50, "totalCount" => 51, "totalPages" => 2, "items" => [item] }
+    c, calls = recorder(page)
+    assert_equal page, c.list_bulk_jobs(status: "running", page: 2, page_size: 50)
+    assert_equal page, c.bulk.list(status: "queued")
+    assert_equal [[:get, "/verify/bulk?status=running&page=2&pageSize=50", nil],
+                  [:get, "/verify/bulk?status=queued&page=1&pageSize=20", nil]], calls
+    got = c.list_bulk_jobs["items"].first
+    assert_equal 600, got["remainingEmails"]
+    assert_equal "mcp", got["source"]
+    assert_equal "2026-12-10T09:00:05Z", got["startedAt"]
+  end
+
+  def test_list_bulk_jobs_without_status
+    c, calls = recorder({ "page" => 1, "pageSize" => 20, "totalCount" => 0, "totalPages" => 0, "items" => [] })
+    c.list_bulk_jobs
+    c.list_bulk_jobs(status: " ")
+    assert_equal [[:get, "/verify/bulk?page=1&pageSize=20", nil]] * 2, calls
+    refute_includes calls.first[1], "status"
+  end
+
+  def test_bulk_status_new_fields
+    job = { "jobId" => "j1", "status" => "Processing", "progress" => 40, "processedEmails" => 400, "totalEmails" => 1000,
+            "remainingEmails" => 600, "queuePosition" => nil, "source" => "dashboard", "fileName" => "leads.csv",
+            "summary" => { "valid" => 300, "invalid" => 50 }, "startedAt" => "2026-12-10T09:00:05Z" }
+    c, calls = recorder(job)
+    got = c.bulk.get("j1")
+    assert_equal [[:get, "/verify/bulk/j1", nil]], calls
+    assert_equal 1000, got["totalEmails"]
+    assert_equal 600, got["remainingEmails"]
+    assert_nil got["queuePosition"]
+    assert_equal "dashboard", got["source"]
+    assert_equal "leads.csv", got["fileName"]
+    assert_equal "2026-12-10T09:00:05Z", got["startedAt"]
+    assert_equal 300, got["summary"]["valid"]
+  end
+
   def test_errors
     assert_raises(Smtping::ValidationError) { client({}).verify(" ") }
     assert_raises(Smtping::ValidationError) { client({}).check("nope", "a@example.com") }

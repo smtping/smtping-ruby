@@ -62,6 +62,23 @@ sendable = rows.select { |x| x["band"] == "safe" }
 
 Check a job later with `bulk.get(job_id)` and `bulk.results(job_id)`.
 
+## Bulk progress / list jobs
+
+Find a running list without its job id, then see how far along it is:
+
+```ruby
+page = smtping.list_bulk_jobs(status: "running") # or smtping.bulk.list(status: "running", page: 1, page_size: 20)
+page["items"].each do |job|
+  puts job["jobId"], job["source"], job["fileName"].inspect
+  puts "#{job['processedEmails']} of #{job['totalEmails']} done, #{job['remainingEmails']} left"
+end
+
+s = smtping.bulk.get(page["items"].first["jobId"])
+puts s["progress"], s["summary"]["valid"] # counts so far while the job runs
+```
+
+`status` is `running`, `queued` (includes Ready), `succeeded` or `failed`; leave it out to list every job. Jobs come newest first, from every source (dashboard, API, integrations). The page holds `page`, `pageSize`, `totalCount`, `totalPages` and `items`. A queued job has a `queuePosition` (1 = next to start). Items have no `summary`: call `bulk.get` for it.
+
 ## Threat list checks
 
 ```ruby

@@ -18,10 +18,28 @@ module Smtping
       job
     end
 
+    # Status of one job. Keys: "jobId", "status" (Queued, Ready, Processing, Succeeded, Failed), "progress" (0-100),
+    # "processedEmails", "totalEmails", "remainingEmails", "queuePosition" (1 = next to start, only while Queued),
+    # "source" (dashboard, api, mcp, n8n, ...), "fileName", "summary", "createdAt", "startedAt", "finishedAt",
+    # "errorMessage". While the job runs, "summary" holds the counts so far. "totalEmails", "remainingEmails",
+    # "queuePosition", "fileName", "startedAt" and "finishedAt" can be nil.
     def get(job_id)
       job = @client.request(:get, "/verify/bulk/#{escape(job_id)}") || {}
       job["jobId"] ||= job_id
       job
+    end
+
+    # List the account's jobs, newest first, from every source (dashboard, API, integrations).
+    # status: nil, "running", "queued" (includes Ready), "succeeded" or "failed". page is 1-based, page_size 1-100.
+    # Returns { "page", "pageSize", "totalCount", "totalPages", "items" }. Items carry the same keys as #get
+    # except "summary" (call #get for it).
+    def list(status: nil, page: 1, page_size: 20)
+      query = {}
+      s = status.to_s.strip
+      query["status"] = s unless s.empty?
+      query["page"] = page.to_i
+      query["pageSize"] = page_size.to_i
+      @client.request(:get, "/verify/bulk?#{URI.encode_www_form(query)}") || {}
     end
 
     def results(job_id)
