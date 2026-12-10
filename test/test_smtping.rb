@@ -96,8 +96,10 @@ class SmtpingTest < Minitest::Test
     c, calls = recorder(page)
     assert_equal page, c.list_bulk_jobs(status: "running", page: 2, page_size: 50)
     assert_equal page, c.bulk.list(status: "queued")
+    assert_equal page, c.bulk.list(status: "preparing")
     assert_equal [[:get, "/verify/bulk?status=running&page=2&pageSize=50", nil],
-                  [:get, "/verify/bulk?status=queued&page=1&pageSize=20", nil]], calls
+                  [:get, "/verify/bulk?status=queued&page=1&pageSize=20", nil],
+                  [:get, "/verify/bulk?status=preparing&page=1&pageSize=20", nil]], calls
     got = c.list_bulk_jobs["items"].first
     assert_equal 600, got["remainingEmails"]
     assert_equal "mcp", got["source"]
