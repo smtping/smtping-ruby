@@ -18,10 +18,46 @@ module Smtping
       job
     end
 
+    # Status of one job. Keys: "jobId", "status" (Preparing, Paused, Processing, Succeeded, Failed), "progress" (0-100),
+    # "processedEmails", "totalEmails", "remainingEmails", "queuePosition" (1 = next to start, only while Preparing),
+    # "source" (dashboard, api, mcp, n8n, ...), "fileName", "summary", "createdAt", "startedAt", "finishedAt",
+    # "errorMessage", "cancelled". While the job runs, "summary" holds the counts so far. "totalEmails",
+    # "remainingEmails", "queuePosition", "fileName", "startedAt" and "finishedAt" can be nil. "cancelled" is true
+    # once a cancel took effect (false when the API leaves it out).
     def get(job_id)
       job = @client.request(:get, "/verify/bulk/#{escape(job_id)}") || {}
       job["jobId"] ||= job_id
-      job
+      with_cancelled(job)
+    end
+
+    # Cancel a job. What is spent stays spent. A job that never started closes at once with no charge. A running
+    # job stops at its next stop point: the addresses already checked are delivered (and charged), the rest come
+    # back as unknown (free). Calling it again returns the same answer.
+    # Returns { "jobId", "status", "cancelled", "message" }. A finished job raises Smtping::Error with status 409
+    # (body has "code": "already_finished"). A team member without the admin role gets Smtping::AuthenticationError
+    # (a Smtping::Error) with status 403 (body has "code": "team_role_forbidden").
+    def cancel(job_id)
+      id = job_id.to_s.strip
+      raise ValidationError, "Job id is required" if id.empty?
+
+      r = @client.request(:post, "/verify/bulk/#{escape(id)}/cancel") || {}
+      r["jobId"] ||= id
+      with_cancelled(r)
+    end
+
+    # List the account's jobs, newest first, from every source (dashboard, API, integrations).
+    # status: nil, "running", "preparing", "succeeded" or "failed" ("queued" still works, deprecated). page is 1-based, page_size 1-100.
+    # Returns { "page", "pageSize", "totalCount", "totalPages", "items" }. Items carry the same keys as #get
+    # except "summary" (call #get for it).
+    def list(status: nil, page: 1, page_size: 20)
+      query = {}
+      s = status.to_s.strip
+      query["status"] = s unless s.empty?
+      query["page"] = page.to_i
+      query["pageSize"] = page_size.to_i
+      page = @client.request(:get, "/verify/bulk?#{URI.encode_www_form(query)}") || {}
+      page["items"].each { |item| with_cancelled(item) } if page.is_a?(Hash) && page["items"].is_a?(Array)
+      page
     end
 
     def results(job_id)
@@ -60,6 +96,11 @@ module Smtping
     end
 
     private
+
+    def with_cancelled(job)
+      job["cancelled"] = false if job.is_a?(Hash) && !job.key?("cancelled")
+      job
+    end
 
     def escape(value)
       URI.encode_www_form_component(value.to_s)
