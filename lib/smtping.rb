@@ -20,7 +20,7 @@ module Smtping
   BANDS = %w[safe avoid judgement].freeze
   EMAIL_RE = /\A[^@\s]+@[^@\s]+\.[^@\s]+\z/.freeze
 
-  # "safe" (send), "avoid" (remove) or "judgement" (your call).
+  # "safe" (send), "avoid" (remove) or "judgement" (your call: risky, unknown and any status not known here).
   def self.band(status)
     return "safe" if SAFE.include?(status)
     return "avoid" if AVOID.include?(status)
