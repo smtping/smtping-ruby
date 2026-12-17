@@ -22,6 +22,8 @@ class SmtpingTest < Minitest::Test
     assert_equal "safe", band({ "status" => "valid", "band" => "other" })
     assert_equal "avoid", band({ "status" => "no_reply" })
     assert_equal "judgement", band({ "status" => "risky_legacy" })
+    assert_equal "judgement", band({ "status" => "risky" })
+    assert_equal "judgement", band({ "status" => "a_future_status" })
     assert_equal "safe", band({ "status" => "valid_catchall" })
   end
 
@@ -117,7 +119,8 @@ class SmtpingTest < Minitest::Test
   def test_bulk_status_new_fields
     job = { "jobId" => "j1", "status" => "Processing", "progress" => 40, "processedEmails" => 400, "totalEmails" => 1000,
             "remainingEmails" => 600, "queuePosition" => nil, "source" => "dashboard", "fileName" => "leads.csv",
-            "summary" => { "valid" => 300, "invalid" => 50 }, "startedAt" => "2026-12-10T09:00:05Z" }
+            "summary" => { "valid" => 300, "invalid" => 50, "risky" => 50,
+                           "riskyBreakdown" => { "catchall" => 40, "riskyVerdict" => 10 } }, "startedAt" => "2026-12-10T09:00:05Z" }
     c, calls = recorder(job)
     got = c.bulk.get("j1")
     assert_equal [[:get, "/verify/bulk/j1", nil]], calls
@@ -128,6 +131,8 @@ class SmtpingTest < Minitest::Test
     assert_equal "leads.csv", got["fileName"]
     assert_equal "2026-12-10T09:00:05Z", got["startedAt"]
     assert_equal 300, got["summary"]["valid"]
+    assert_equal 50, got["summary"]["risky"]
+    assert_equal 10, got["summary"]["riskyBreakdown"]["riskyVerdict"]
   end
 
   def test_cancel_bulk_job
