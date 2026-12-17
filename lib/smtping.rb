@@ -15,14 +15,17 @@ module Smtping
   BULK_MAX = 100_000
   BATCH_MAX = 1_000
   CHECKS = %w[spamtrap disposable spambot complainer].freeze
-  SAFE = %w[valid alias valid_catchall].freeze
+  SAFE = %w[valid alias].freeze
+  # Retired status: only old lists still contain it.
+  RETIRED_SAFE = %w[valid_catchall].freeze
+  private_constant :RETIRED_SAFE
   AVOID = %w[invalid spamtrap disposable blacklisted complainer spambot inbox_full no_reply].freeze
   BANDS = %w[safe avoid judgement].freeze
   EMAIL_RE = /\A[^@\s]+@[^@\s]+\.[^@\s]+\z/.freeze
 
   # "safe" (send), "avoid" (remove) or "judgement" (your call: risky, unknown and any status not known here).
   def self.band(status)
-    return "safe" if SAFE.include?(status)
+    return "safe" if SAFE.include?(status) || RETIRED_SAFE.include?(status)
     return "avoid" if AVOID.include?(status)
 
     "judgement"

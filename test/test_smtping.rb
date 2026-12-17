@@ -24,7 +24,21 @@ class SmtpingTest < Minitest::Test
     assert_equal "judgement", band({ "status" => "risky_legacy" })
     assert_equal "judgement", band({ "status" => "risky" })
     assert_equal "judgement", band({ "status" => "a_future_status" })
+  end
+
+  def test_retired_status_of_an_old_list
+    assert_equal "safe", band({ "status" => "valid_catchall", "band" => "safe" })
     assert_equal "safe", band({ "status" => "valid_catchall" })
+    assert_equal "judgement", band({ "status" => "valid_catchall", "band" => "judgement" })
+    refute_includes Smtping::SAFE, "valid_catchall"
+  end
+
+  def test_catch_all_facts
+    facts = { "email" => "a@example.com", "status" => "valid", "band" => "safe", "catchAllDomain" => "yes", "catchAllResolved" => true }
+    assert_equal facts, client(facts).verify("a@example.com")
+    old = client({ "email" => "a@example.com", "status" => "valid" }).verify("a@example.com")
+    refute old.key?("catchAllDomain")
+    refute old.key?("catchAllResolved")
   end
 
   def test_bulk
@@ -120,7 +134,8 @@ class SmtpingTest < Minitest::Test
     job = { "jobId" => "j1", "status" => "Processing", "progress" => 40, "processedEmails" => 400, "totalEmails" => 1000,
             "remainingEmails" => 600, "queuePosition" => nil, "source" => "dashboard", "fileName" => "leads.csv",
             "summary" => { "valid" => 300, "invalid" => 50, "risky" => 50,
-                           "riskyBreakdown" => { "catchall" => 40, "riskyVerdict" => 10 } }, "startedAt" => "2026-12-10T09:00:05Z" }
+                           "riskyBreakdown" => { "catchall" => 40, "riskyVerdict" => 10 },
+                           "catchAllResolvedValid" => 168, "catchAllResolvedInvalid" => 0 }, "startedAt" => "2026-12-10T09:00:05Z" }
     c, calls = recorder(job)
     got = c.bulk.get("j1")
     assert_equal [[:get, "/verify/bulk/j1", nil]], calls
@@ -132,6 +147,8 @@ class SmtpingTest < Minitest::Test
     assert_equal "2026-12-10T09:00:05Z", got["startedAt"]
     assert_equal 300, got["summary"]["valid"]
     assert_equal 50, got["summary"]["risky"]
+    assert_equal 168, got["summary"]["catchAllResolvedValid"]
+    assert_equal 0, got["summary"]["catchAllResolvedInvalid"]
     assert_equal 10, got["summary"]["riskyBreakdown"]["riskyVerdict"]
   end
 
