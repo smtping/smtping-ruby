@@ -12,7 +12,7 @@ Gem::Specification.new do |s|
   s.email = "support@smtping.com"
   s.homepage = "https://smtping.com/docs#sdks"
   s.license = "MIT"
-  s.files = Dir["lib/**/*.rb"] + %w[README.md LICENSE]
+  s.files = Dir["lib/**/*.rb"] + %w[README.md CHANGELOG.md LICENSE]
   s.require_paths = ["lib"]
   s.required_ruby_version = ">= 2.7"
   s.metadata = {
