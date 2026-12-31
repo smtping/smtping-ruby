@@ -15,6 +15,32 @@ class SmtpingTest < Minitest::Test
     client(row).verify("a@example.com")["band"]
   end
 
+  # How many times the API receives a request when it answers like this (an HTTP code, or an error).
+  def sent(how)
+    calls = 0
+    c = Smtping::Client.new("sk_test", max_retries: 1)
+    c.define_singleton_method(:sleep) { |_s| nil }
+    c.define_singleton_method(:perform) do |*_args|
+      calls += 1
+      raise how if how.is_a?(Class)
+
+      Net::HTTPResponse::CODE_TO_OBJ[how.to_s].new("1.1", how.to_s, "x").tap { |r| r.define_singleton_method(:body) { '{"error":"x"}' } }
+    end
+    assert_raises(Smtping::Error) { yield c }
+    calls
+  end
+
+  def test_nothing_is_sent_twice_after_a_lost_answer
+    [Net::ReadTimeout, Errno::ECONNRESET, EOFError, 500, 502, 504].each do |how|
+      assert_equal 1, sent(how) { |c| c.bulk.create(["ann@example.com"]) }, how.to_s
+      assert_equal 1, sent(how) { |c| c.verify("ann@example.com") }, how.to_s
+      assert_equal 2, sent(how) { |c| c.bulk.get("j") }, how.to_s
+    end
+    [Net::OpenTimeout, Errno::ECONNREFUSED, 429, 503].each do |how|
+      assert_equal 2, sent(how) { |c| c.bulk.create(["ann@example.com"]) }, how.to_s
+    end
+  end
+
   # The band of the API wins; the status is only the fallback.
   def test_single
     assert_equal "judgement", band({ "status" => "valid", "band" => "judgement" })

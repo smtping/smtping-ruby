@@ -3,7 +3,7 @@
 Official Ruby SDK for the [SMTPing](https://smtping.com) email verification API.
 
 - Ruby 2.7 or later, no runtime dependencies
-- Automatic retries on rate limits (429) and server errors (5xx)
+- Automatic retries that never create the same list, or charge the same check, twice
 - Bulk jobs up to 100,000 addresses, with polling built in
 
 ## Install
@@ -173,7 +173,7 @@ Classes: `Smtping::Error` (base, with `status` and `body`), `AuthenticationError
 | api key (first argument) | `SMTPING_API_KEY` | required |
 | `base_url:` | `https://api.smtping.com/api/v1` | |
 | `timeout:` | `60` | seconds, per request |
-| `max_retries:` | `3` | network errors, 429, 5xx |
+| `max_retries:` | `3` | 429 and 503; for reads also network errors and every 5xx |
 
 ## Links
 

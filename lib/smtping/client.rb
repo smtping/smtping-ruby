@@ -7,6 +7,9 @@ module Smtping
 
     NETWORK_ERRORS = [SocketError, SystemCallError, IOError, EOFError, OpenSSL::SSL::SSLError].freeze
 
+    # The connection never opened: the API received nothing.
+    NEVER_SENT = [Net::OpenTimeout, SocketError, Errno::ECONNREFUSED, Errno::EHOSTUNREACH].freeze
+
     # api_key defaults to SMTPING_API_KEY. timeout is per request, in seconds.
     def initialize(api_key = nil, base_url: nil, timeout: 60, max_retries: 3, user_agent: nil)
       @api_key = Smtping.first_present(api_key, ENV["SMTPING_API_KEY"])
@@ -107,8 +110,11 @@ module Smtping
       request(:get, "/credits")
     end
 
-    # Low-level call to any endpoint. Retries network errors, 429 and 5xx.
+    # Low-level call to any endpoint. Retries 429 and 503, and for a GET also network errors and every 5xx.
+    # Everything but a GET can start a list or use pings: when the answer is lost nobody knows whether the API did the work,
+    # so it is sent again only when nothing was done (429, 503, or the connection never opened).
     def request(method, path, body = nil)
+      read = method == :get
       uri = URI(@base_url + path)
       payload = body.nil? ? nil : JSON.generate(body)
       attempt = 0
@@ -116,20 +122,22 @@ module Smtping
         begin
           res = perform(method, uri, payload)
         rescue Net::OpenTimeout, Net::ReadTimeout, *NETWORK_ERRORS => e
-          if attempt < @max_retries
+          safe = read || NEVER_SENT.any? { |c| e.is_a?(c) }
+          if safe && attempt < @max_retries
             attempt += 1
             sleep(backoff(attempt))
             next
           end
-          raise TimeoutError, "Request timed out after #{@timeout} s" if e.is_a?(Net::OpenTimeout) || e.is_a?(Net::ReadTimeout)
+          unsure = safe ? "" : ". It was not sent again: the API may have received it. Check your bulk jobs or your balance first."
+          raise TimeoutError, "Request timed out after #{@timeout} s#{unsure}" if e.is_a?(Net::OpenTimeout) || e.is_a?(Net::ReadTimeout)
 
-          raise Error, "Network error: #{e.message}"
+          raise Error, "Network error: #{e.message}#{unsure}"
         end
 
         status = res.code.to_i
         return parse(res.body) if status.between?(200, 299)
 
-        if (status == 429 || status >= 500) && attempt < @max_retries
+        if (status == 429 || status == 503 || (read && status >= 500)) && attempt < @max_retries
           attempt += 1
           retry_after = res["Retry-After"].to_s.strip
           sleep(retry_after.match?(/\A\d+\z/) && retry_after.to_i.positive? ? retry_after.to_i : backoff(attempt))
